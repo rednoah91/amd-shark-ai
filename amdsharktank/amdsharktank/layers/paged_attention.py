@@ -760,6 +760,10 @@ class PagedMHAttention(PagedAttention):
         q = q.transpose(1, 2)
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
+
+        # Cast q to attn_dtype to ensure dtype consistency with mask
+        q = q.to(self.attn_dtype)
+
         if cast_kv:
             # GQA Attention has a mechanism that enables a performance improvement but
             # requires moving the cache dequantization to earlier
@@ -772,6 +776,10 @@ class PagedMHAttention(PagedAttention):
                 v = ops.dequantize(
                     v_planes, quantizer=cache_quantizer, dtype=self.attn_dtype
                 )
+            else:
+                # Cast k and v to attn_dtype when not using quantized cache
+                k = k.to(self.attn_dtype)
+                v = v.to(self.attn_dtype)
 
         return ops.scaled_dot_product_attention(
             q=q,  # [bs, ..., sl, dim]
@@ -914,7 +922,7 @@ class PagedMHAttention(PagedAttention):
                 start_positions,
                 source_len=source_len,
                 target_len=target_len,
-                attention_dtype=self.activation_dtype,
+                attention_dtype=self.attn_dtype,
             )
             use_chunked_attention_mask = self.attention_chunk_size is not None
             if use_chunked_attention_mask and self.use_rope:
@@ -925,7 +933,7 @@ class PagedMHAttention(PagedAttention):
                 seq_block_ids.shape[1] * self.block_seq_stride,
             )
             mask = create_attention_mask_for_decode(
-                input_mask, attention_dtype=self.activation_dtype
+                input_mask, attention_dtype=self.attn_dtype
             )
             if self.attention_chunk_size is not None:
                 raise NotImplementedError("Chunked attention not supported in decode.")
@@ -976,6 +984,10 @@ class PagedGQAttention(PagedMHAttention):
                 v = ops.dequantize(
                     v_planes, quantizer=cache_quantizer, dtype=self.attn_dtype
                 )
+            else:
+                # Cast k and v to attn_dtype when not using quantized cache
+                k = k.to(self.attn_dtype)
+                v = v.to(self.attn_dtype)
             k = ops.expand(
                 k.unsqueeze(-2), (bs, slen, n_kv_heads, gqa_n_rep, head_dim)
             ).flatten(2, 3)
