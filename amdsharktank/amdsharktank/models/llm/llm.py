@@ -324,6 +324,12 @@ class AttentionFFNBlock(ThetaLayer):
                 True,
                 False,
             ),
+            "qwen2": (
+                ops.softmax,
+                torch.nn.functional.silu,
+                True,
+                False,
+            ),
             "grok": (
                 ops.softmax,
                 torch.nn.functional.gelu,
